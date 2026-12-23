@@ -4,6 +4,8 @@
 
 > 非官方、非中科大发布的社区插件。它不替代 Magpie 的 Qoder 登录或模型服务，只在原来 Qoder CN 插件的每日签到钩子上追加 USTC 的任务。
 
+npm 包：<https://www.npmjs.com/package/magpie-ustc-qoder-checkin>
+
 ## 功能
 
 - **每日签到**：使用 Magpie 的 `auth.checkin` 钩子。既调用原 Qoder 官方签到，也调用 USTC 的 `task_id=checkin`。
@@ -26,7 +28,7 @@
 magpie plugin add github:raykiz/magpie-ustc-qoder-checkin
 ```
 
-从 npm 发布后也可直接按包名安装：
+从 npm 安装（当前版本 0.1.0）：
 
 ```bash
 magpie plugin add magpie-ustc-qoder-checkin
