@@ -1,6 +1,11 @@
 import { startCardScheduler } from "./lib/card-scheduler.mjs"
 import { readChromeCookies } from "./lib/chrome-cookies.mjs"
-import { checkInUstcQoder } from "./lib/ustc-qoder.mjs"
+import {
+  checkInUstcQoder,
+  fetchUstcDashboard,
+  setUstcAutoRenew,
+  USTC_QODER_URL,
+} from "./lib/ustc-qoder.mjs"
 
 const PROVIDER = "qoder-cn"
 const UPSTREAM = "@magpie-community/opencode-qoder-auth"
@@ -56,13 +61,77 @@ function resultMessage(result) {
   return result?.message ? String(result.message) : outcomeMessage(result?.outcome)
 }
 
+function chromeCookieHeader() {
+  const { cookies } = readChromeCookies()
+  return Object.entries(cookies)
+    .map(([name, value]) => `${name}=${value}`)
+    .join("; ")
+}
+
+/**
+ * Turn the USTC task page into extra usage-card rows and actions. The rows
+ * are aside-only so they never affect Magpie's routing or account ordering.
+ */
+function buildUstcUsageExtras(dashboard, { cardActions = false, error = null } = {}) {
+  const windows = []
+  const actions = []
+
+  if (!dashboard) {
+    windows.push({
+      name: "USTC 状态",
+      display: `读取失败：${error ?? "未知错误"}`,
+      aside: true,
+    })
+  } else {
+    windows.push({
+      name: "USTC 待发放积分",
+      display: dashboard.pending.text ?? "未读取到",
+      aside: true,
+    })
+
+    const names = dashboard.incompleteTasks ?? []
+    windows.push({
+      name: "USTC 未完成任务",
+      display: names.length ? names.join("、") : "无",
+      aside: true,
+    })
+
+    const renew = dashboard.autoRenew
+    windows.push({
+      name: "USTC 自动续领",
+      display:
+        renew.enabled === true
+          ? `已开启${renew.note ? ` · ${renew.note}` : ""}`
+          : renew.enabled === false
+            ? "已关闭"
+            : "状态未知",
+      aside: true,
+    })
+  }
+
+  if (cardActions) {
+    actions.push({ id: "ustc-open-page", label: "打开 USTC 任务页" })
+    if (dashboard?.autoRenew?.enabled === true) {
+      actions.push({
+        id: "ustc-auto-renew-off",
+        label: "关闭自动续领",
+        confirm: "关闭后，签到所得的待发放额度不会自动发放；需要时可到 USTC 页面重新开启。",
+      })
+    } else if (dashboard?.autoRenew?.enabled === false) {
+      actions.push({ id: "ustc-auto-renew-on", label: "开启自动续领" })
+    }
+  }
+
+  return { windows, actions }
+}
+
 /**
  * Combine two independent daily check-ins for the same Qoder CN account:
  * Qoder's own campaign (kept from the upstream plugin) and USTC's shared
  * quota check-in. A failure in either one stays a failure so Magpie retries
  * later; a success in either one is never hidden.
  */
-export function combineCheckinOutcomes(qoder, ustc) {
+function combineCheckinOutcomes(qoder, ustc) {
   const both = [ustc, qoder]
   const message = [...new Set(both.map(resultMessage).filter(Boolean))].join("；").slice(0, 300)
   const qoderExtras = {
@@ -130,6 +199,9 @@ export const UstcQoderCheckinPlugin = async (input) => {
   const base = await upstream.QoderCNAuthPlugin(input)
   const originalAuth = base?.auth
   const qoderCheckin = originalAuth?.checkin
+  const originalUsage = originalAuth?.usage
+  const originalAction = originalAuth?.action
+  const cardActions = input.magpie?.cardActions === true
 
   if (originalAuth?.provider !== PROVIDER || typeof qoderCheckin !== "function") {
     throw new Error(
@@ -146,16 +218,49 @@ export const UstcQoderCheckinPlugin = async (input) => {
     ...base,
     auth: {
       ...originalAuth,
+      async usage(getAuth, provider) {
+        const original = typeof originalUsage === "function" ? await originalUsage(getAuth, provider) : {}
+        let dashboard = null
+        let error = null
+        try {
+          dashboard = await fetchUstcDashboard({ cookieHeader: chromeCookieHeader() })
+        } catch (caught) {
+          error = String(caught?.message ?? caught)
+        }
+
+        const extras = buildUstcUsageExtras(dashboard, { cardActions, error })
+        const actions = [...extras.actions, ...(Array.isArray(original?.actions) ? original.actions : [])].slice(0, 4)
+        return {
+          ...original,
+          windows: [...(original?.windows ?? []), ...extras.windows],
+          ...(actions.length ? { actions } : {}),
+        }
+      },
+      async action(getAuth, provider, request) {
+        if (request?.id === "ustc-open-page") return { url: USTC_QODER_URL }
+        if (request?.id === "ustc-auto-renew-off") {
+          const result = await setUstcAutoRenew({
+            cookieHeader: chromeCookieHeader(),
+            enabled: false,
+          })
+          return { message: result.message }
+        }
+        if (request?.id === "ustc-auto-renew-on") {
+          const result = await setUstcAutoRenew({
+            cookieHeader: chromeCookieHeader(),
+            enabled: true,
+          })
+          return { message: result.message }
+        }
+        if (typeof originalAction === "function") return originalAction(getAuth, provider, request)
+        throw new Error(`未知的 Qoder CN 操作：${request?.id ?? "(none)"}`)
+      },
       async checkin(getAuth, provider) {
         const qoder = await safeCheckin(() => qoderCheckin(getAuth, provider))
 
         let ustc
         try {
-          const { cookies } = readChromeCookies()
-          const cookieHeader = Object.entries(cookies)
-            .map(([name, value]) => `${name}=${value}`)
-            .join("; ")
-          ustc = await checkInUstcQoder({ cookieHeader })
+          ustc = await checkInUstcQoder({ cookieHeader: chromeCookieHeader() })
         } catch (error) {
           ustc = {
             outcome: "failed",
@@ -172,5 +277,6 @@ export const UstcQoderCheckinPlugin = async (input) => {
 export const _internal = {
   PROVIDER,
   UPSTREAM,
+  buildUstcUsageExtras,
   combineCheckinOutcomes,
 }

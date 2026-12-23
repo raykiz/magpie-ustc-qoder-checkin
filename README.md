@@ -10,6 +10,9 @@ npm 包：<https://www.npmjs.com/package/magpie-ustc-qoder-checkin>
 
 - **每日签到**：使用 Magpie 的 `auth.checkin` 钩子。既调用原 Qoder 官方签到，也调用 USTC 的 `task_id=checkin`。
 - **今天刷一次校园卡**：每天北京时间 **12:30** 和 **18:00** 各尝试一次。先重新读取任务页；出现「领取奖励」按钮才提交，否则只记录状态。
+- **用量卡片信息**：在 Qoder CN 的用量卡上增加「USTC 待发放积分」「USTC 未完成任务」「USTC 自动续领」三行。任务行只列未完成的名称（包括进行中的任务）。
+  - 「打开 USTC 任务页」按钮会用浏览器打开 <https://tokenworks.ustc.edu.cn/qoder/>。
+  - 「关闭自动续领 / 开启自动续领」按钮会根据页面当前状态显示，点击会真实提交 USTC 的 `/qoder/wallet` 开关并重新核对状态。
 - 只提交 `checkin` 和 `card` 这两个 `data-task`，不会碰 iWan、NFC、邀请、月任务等。
 - USTC 的奖励进入**待发放**，之后由网页的「自动续领」决定何时发放。插件不检查 85% 用量，也不轮询余额。
 
@@ -28,7 +31,7 @@ npm 包：<https://www.npmjs.com/package/magpie-ustc-qoder-checkin>
 magpie plugin add github:raykiz/magpie-ustc-qoder-checkin
 ```
 
-从 npm 安装（当前版本 0.1.0）：
+从 npm 安装（当前版本 0.2.0）：
 
 ```bash
 magpie plugin add magpie-ustc-qoder-checkin
@@ -99,12 +102,12 @@ bun install --frozen-lockfile
 bun test
 ```
 
-本机使用 Magpie 自带的 Bun。测试覆盖：任务表单识别、USTC 返回值映射、合并 Qoder 官方签到、北京时间 12:30 / 18:00 时段、每时段仅执行一次、补跑、Qoder CN 开关联动。
+本机使用 Magpie 自带的 Bun。测试覆盖：任务表单识别、USTC 返回值映射、合并 Qoder 官方签到、北京时间 12:30 / 18:00 时段、每时段仅执行一次、补跑、Qoder CN 开关联动、待发放/任务/自动续领解析和自动续领提交。
 
 源码结构：
 
-- `index.mjs`：包装 `QoderCNAuthPlugin`，替换 `auth.checkin`，启动校园卡调度。
-- `lib/ustc-qoder.mjs`：任务页解析、`checkin` / `card` 领取和结果映射。
+- `index.mjs`：包装 `QoderCNAuthPlugin`，增加 `auth.usage` 用量行和 `auth.action` 按钮，替换 `auth.checkin`，启动校园卡调度。
+- `lib/ustc-qoder.mjs`：任务页解析、`checkin` / `card` 领取、待发放/未完成任务/自动续领解析和自动续领切换。
 - `lib/card-scheduler.mjs`：北京时间两个时段、文件去重、定时器。
 - `lib/chrome-cookies.mjs`：macOS Chrome Cookie 读取与解密。
 

@@ -1,6 +1,6 @@
 {
   "name": "magpie-ustc-qoder-checkin",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "USTC Qoder for Magpie: daily check-in plus the 12:30/18:00 campus-card reward claim on the existing Qoder CN account",
   "author": "raykiz",
   "repository": {

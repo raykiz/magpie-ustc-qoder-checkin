@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-import { combineCheckinOutcomes } from "../index.mjs"
+import { _internal as pluginInternal } from "../index.mjs"
 import {
   beijingClock,
   cardAttemptPath,
@@ -16,8 +16,39 @@ import {
   findCheckinForms,
   findTaskForms,
   mapClaimResponse,
+  parseUstcDashboard,
+  setUstcAutoRenew,
   _internal as ustcInternal,
 } from "../lib/ustc-qoder.mjs"
+
+const { buildUstcUsageExtras, combineCheckinOutcomes } = pluginInternal
+
+const DASHBOARD_HTML = `
+  <div class='wallet'>
+    <div class='w-pair w-pref'><div>
+      <div class='w-label'><b>自动续领</b><span class='w-state'>已开启</span></div>
+      <small role='status'>剩余 300 时自动申请</small>
+    </div>
+    <form method='post' action='/qoder/wallet'>
+      <input type='hidden' name='csrf' value='WALLET_CSRF'>
+      <button type='submit' class='w-switch' role='switch' aria-label='自动续领'
+        aria-checked='true' name='action' value='disable'></button>
+    </form></div>
+    <div class='w-pair'><h2>待发放</h2>
+      <button type='button' aria-label='待发放 14,000，查看额度明细'>
+        <b class='w-sum'>14,000</b>
+      </button>
+    </div>
+  </div>
+  <div class='task' data-cat='daily'><h3>今天刷一次校园卡<span class='amt'>+2,000</span></h3>
+    <div class='trow'><span class='tag ok'>今日已完成</span><span class='tag'>限量</span></div></div>
+  <div class='task' data-cat='daily'><h3>每日签到<span class='amt'>+2,000</span></h3>
+    <div class='trow'><span class='tag ok'>今日已签到</span></div></div>
+  <div class='task' data-cat='monthly'><h3>入驻词元工坊<span class='amt'>+2,000</span></h3>
+    <div class='trow'><span class='tag'>未完成</span></div></div>
+  <div class='task' data-cat='invite'><h3>寻找“原始人”<span class='amt'>+2,000</span></h3>
+    <div class='trow'><span class='tag'>已提交 1 人</span></div></div>
+`
 
 test("selects only the check-in task, never the first task on the page", () => {
   const html = `
@@ -200,4 +231,75 @@ test("the campus-card timer follows the Qoder CN daily check-in switch", async (
   } finally {
     await rm(directory, { recursive: true, force: true })
   }
+})
+
+test("parses pending credits, unfinished tasks, and the auto-renew switch", () => {
+  const dashboard = parseUstcDashboard(DASHBOARD_HTML)
+  expect(dashboard.pending).toEqual({ amount: 14000, text: "14,000" })
+  expect(dashboard.autoRenew).toMatchObject({
+    enabled: true,
+    nextAction: "disable",
+    csrf: "WALLET_CSRF",
+    note: "剩余 300 时自动申请",
+  })
+  expect(dashboard.incompleteTasks).toEqual(["入驻词元工坊", "寻找“原始人”"])
+  expect(dashboard.tasks.map((task) => task.completed)).toEqual([true, true, false, false])
+})
+
+test("builds usage-card rows and actions for pending, tasks, and auto-renew", () => {
+  const dashboard = parseUstcDashboard(DASHBOARD_HTML)
+  const extras = buildUstcUsageExtras(dashboard, { cardActions: true })
+  expect(extras.windows.map((window) => window.name)).toEqual([
+    "USTC 待发放积分",
+    "USTC 未完成任务",
+    "USTC 自动续领",
+  ])
+  expect(extras.windows[0]).toMatchObject({ display: "14,000", aside: true })
+  expect(extras.windows[1]).toMatchObject({
+    display: "入驻词元工坊、寻找“原始人”",
+    aside: true,
+  })
+  expect(extras.windows[2].display).toContain("已开启")
+  expect(extras.actions.map((action) => action.id)).toEqual([
+    "ustc-open-page",
+    "ustc-auto-renew-off",
+  ])
+  expect(extras.actions[1].confirm).toContain("不会自动发放")
+})
+
+test("turning auto-renew off submits the wallet form with its CSRF and verifies the result", async () => {
+  const disabledHtml = DASHBOARD_HTML.replace("aria-checked='true'", "aria-checked='false'").replace(
+    "value='disable'",
+    "value='enable'",
+  )
+  const calls = []
+  const fetchImpl = async (url, init = {}) => {
+    calls.push({ url: String(url), init })
+    return new Response(init.method === "POST" ? disabledHtml : DASHBOARD_HTML, { status: 200 })
+  }
+
+  const result = await setUstcAutoRenew({
+    cookieHeader: "qseat_sid=test",
+    enabled: false,
+    fetchImpl,
+  })
+  expect(result).toMatchObject({ changed: true, enabled: false })
+  expect(calls).toHaveLength(2)
+  expect(calls[1].url).toContain("/qoder/wallet")
+  expect(String(calls[1].init.body)).toBe("csrf=WALLET_CSRF&action=disable")
+})
+
+test("setting the auto-renew switch to its current state does not submit", async () => {
+  let calls = 0
+  const fetchImpl = async () => {
+    calls += 1
+    return new Response(DASHBOARD_HTML, { status: 200 })
+  }
+  const result = await setUstcAutoRenew({
+    cookieHeader: "qseat_sid=test",
+    enabled: true,
+    fetchImpl,
+  })
+  expect(result).toMatchObject({ changed: false, enabled: true })
+  expect(calls).toBe(1)
 })
