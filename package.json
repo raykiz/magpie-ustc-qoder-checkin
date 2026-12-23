@@ -1,0 +1,48 @@
+{
+  "name": "magpie-ustc-qoder-checkin",
+  "version": "0.1.0",
+  "description": "USTC Qoder for Magpie: daily check-in plus the 12:30/18:00 campus-card reward claim on the existing Qoder CN account",
+  "author": "raykiz",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/raykiz/magpie-ustc-qoder-checkin.git"
+  },
+  "homepage": "https://github.com/raykiz/magpie-ustc-qoder-checkin#readme",
+  "bugs": {
+    "url": "https://github.com/raykiz/magpie-ustc-qoder-checkin/issues"
+  },
+  "type": "module",
+  "main": "./index.mjs",
+  "files": [
+    "index.mjs",
+    "lib/*.mjs",
+    "README.md"
+  ],
+  "keywords": [
+    "opencode",
+    "opencode-plugin",
+    "magpie",
+    "magpie-plugin",
+    "qoder",
+    "opencode-provider",
+    "ustc",
+    "checkin"
+  ],
+  "license": "MIT",
+  "os": [
+    "darwin"
+  ],
+  "scripts": {
+    "test": "bun test"
+  },
+  "magpie": {
+    "name": "USTC Qoder 签到",
+    "summary": {
+      "zh": "把中科大 tokenworks 的每日签到和 12:30/18:00 校园卡奖励领取接入现有 Qoder CN 账号。",
+      "en": "USTC tokenworks daily check-in and 12:30/18:00 campus-card claims for the existing Qoder CN account."
+    }
+  },
+  "dependencies": {
+    "@magpie-community/opencode-qoder-auth": "0.2.111"
+  }
+}

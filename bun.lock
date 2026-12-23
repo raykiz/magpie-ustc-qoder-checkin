@@ -1,0 +1,15 @@
+{
+  "lockfileVersion": 2,
+  "configVersion": 1,
+  "workspaces": {
+    "": {
+      "name": "magpie-ustc-qoder-checkin",
+      "dependencies": {
+        "@magpie-community/opencode-qoder-auth": "0.2.111",
+      },
+    },
+  },
+  "packages": {
+    "@magpie-community/opencode-qoder-auth": ["@magpie-community/opencode-qoder-auth@0.2.111", "", {}, "sha512-K3lPNjlJzqdgVExWz+9na2unh81yeHzK3fxGvOYYIAoNfiQUmmj+6r0ikPwrJ9ACRuIS8igK3lxo9G70KDMOYw=="],
+  }
+}
