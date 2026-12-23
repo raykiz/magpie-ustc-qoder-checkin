@@ -6,6 +6,8 @@
 
 npm 包：<https://www.npmjs.com/package/magpie-ustc-qoder-checkin>
 
+> **Windows 状态**：`windows-support` 分支的 `0.3.0-rc.1` 包含 Windows 适配代码，但**尚未在 Windows 实机验收，也没有发布到 npm**。npm 上的 `0.2.0` 是 macOS 稳定版。
+
 ## 功能
 
 - **每日签到**：使用 Magpie 的 `auth.checkin` 钩子。既调用原 Qoder 官方签到，也调用 USTC 的 `task_id=checkin`。
@@ -18,7 +20,8 @@ npm 包：<https://www.npmjs.com/package/magpie-ustc-qoder-checkin>
 
 ## 前提
 
-- macOS（当前版本通过 macOS Chrome 的 Cookie 数据库和钥匙串读取 USTC 登录，尚未测试 Windows/Linux）。
+- macOS：通过 Chrome 的 Cookie 数据库和 Keychain 读取 USTC 登录，已实机验证。
+- Windows：通过专用 Chrome + CDP 或手动 Cookie 文件读取，待 Windows 实机验收。Linux 目前只有手动 Cookie 方式。
 - Magpie，已登录 Qoder CN 账号。
 - Chrome 里仍然登录着 <https://tokenworks.ustc.edu.cn/qoder/>。
 - 本插件在 `package.json` 中固定依赖 `@magpie-community/opencode-qoder-auth@0.2.111`，沿用它的 Qoder 登录、模型、请求和用量逻辑。
@@ -31,7 +34,7 @@ npm 包：<https://www.npmjs.com/package/magpie-ustc-qoder-checkin>
 magpie plugin add github:raykiz/magpie-ustc-qoder-checkin
 ```
 
-从 npm 安装（当前版本 0.2.0）：
+从 npm 安装（已发布稳定版 0.2.0，仅 macOS 验证）：
 
 ```bash
 magpie plugin add magpie-ustc-qoder-checkin
@@ -45,7 +48,7 @@ magpie plugin use magpie-ustc-qoder-checkin qoder-cn
 
 等价操作是在 Magpie 的插件页面给 `qoder-cn` 选择 **Use for Qoder CN**。如果只装了本插件，它自己会提供 Qoder CN 的 auth。
 
-然后在 **Settings → Usage → Plugins → Daily check-in** 打开 **Qoder CN**。本机把 Qoder CN 的签到时间设成了 **08:00**：
+然后在 **Settings → Usage → Plugins → Daily check-in** 打开 **Qoder CN**。可以在 Magpie 设置里把 Qoder CN 的签到时间设为 **08:00**：
 
 ```json
 "checkinAtOf": {
@@ -54,6 +57,36 @@ magpie plugin use magpie-ustc-qoder-checkin qoder-cn
 ```
 
 这项也可以在 Magpie 设置里改。关闭 Qoder CN 的 Daily check-in 开关后，每日循环和校园卡定时器都会停下；手动「Check in now」仍可执行每日签到。
+
+## Windows（待实机验收的代码）
+
+Windows 代码在 `windows-support` 分支，当前版本号为 `0.3.0-rc.1`。测试步骤见 [WINDOWS_TESTING.md](WINDOWS_TESTING.md)。测试时可以从该分支安装：
+
+```bash
+magpie plugin add github:raykiz/magpie-ustc-qoder-checkin#windows-support
+```
+
+安装后仍要执行上面的 `magpie plugin use` 和开启 Qoder CN 的 Daily check-in。Windows 不能直接沿用 macOS 的 Cookie 解密方式；新版 Chrome 的 App-Bound Encryption 也让 DPAPI 方案不再可靠。当前准备了两条路：
+
+### 方式 A：专用 Chrome + CDP（主要方式）
+
+1. 在 Magpie 的 Qoder CN 用量卡片点击 **打开 USTC 任务页**。Windows 上它会在 Magpie 配置目录的 `ustc-qoder-chrome-profile` 下用独立 profile 启动 Chrome，并打开 USTC 页面。
+2. 在这个 Chrome 窗口里登录 USTC。专用窗口需要保持打开；登录后刷新 Magpie 的用量页。
+3. 插件通过 DevTools 协议（CDP）只读取 `tokenworks.ustc.edu.cn`、`/qoder` 下的 Cookie，不尝试解密 Chrome 的 App-Bound Cookie。
+
+如果默认端口 9223 被占用，请设置环境变量 `USTC_QODER_CDP_PORT` 后重启 Magpie。当前只在 macOS Chrome 上验证过 CDP 读 Cookie 的流程，Windows 尚未验收。
+
+### 方式 B：手动 Cookie 文件（备用方式）
+
+在 Magpie 配置目录（Windows 上通常为 `%APPDATA%\magpie`，以插件提示的路径为准）创建 `ustc-qoder-cookie.txt`，内容包含 `qseat_sid` 和 `qseat_csrf`，例如：
+
+```text
+qseat_sid=...; qseat_csrf=...
+```
+
+也可以在启动 Magpie 前设置环境变量 `USTC_QODER_COOKIE`。两者都优先于自动读取。Cookie 可从 Chrome DevTools 的 Application → Cookies 或 Network → 请求头里的 `Cookie` 复制；不要用 `document.cookie`（签到 Cookie 是 HttpOnly）。Cookie 过期后要重新更新文件。
+
+Windows 验收时请重点确认：打开专用 Chrome → 登录 USTC → 用量卡出现待发放/未完成任务/自动续领 → 自动续领开关能切换并恢复 → 每日签到与校园卡定时任务能正常读取登录。未验收前不要把该分支当作已支持的 Windows 稳定版发布。
 
 ## 校园卡的两个时段
 
@@ -102,7 +135,7 @@ bun install --frozen-lockfile
 bun test
 ```
 
-本机使用 Magpie 自带的 Bun。测试覆盖：任务表单识别、USTC 返回值映射、合并 Qoder 官方签到、北京时间 12:30 / 18:00 时段、每时段仅执行一次、补跑、Qoder CN 开关联动、待发放/任务/自动续领解析和自动续领提交。
+测试可用 Magpie 自带的 Bun。测试覆盖：任务表单识别、USTC 返回值映射、合并 Qoder 官方签到、北京时间 12:30 / 18:00 时段、每时段仅执行一次、补跑、Qoder CN 开关联动、待发放/任务/自动续领解析、自动续领提交、Cookie 来源优先级、Windows Chrome 路径和 CDP Cookie 过滤。CDP WebSocket 协议还在 macOS Chrome 上用临时 profile 做过往返验证。
 
 源码结构：
 
@@ -110,6 +143,8 @@ bun test
 - `lib/ustc-qoder.mjs`：任务页解析、`checkin` / `card` 领取、待发放/未完成任务/自动续领解析和自动续领切换。
 - `lib/card-scheduler.mjs`：北京时间两个时段、文件去重、定时器。
 - `lib/chrome-cookies.mjs`：macOS Chrome Cookie 读取与解密。
+- `lib/ustc-session.mjs`：跨平台 Cookie 来源选择（环境变量、Cookie 文件、macOS Chrome、Windows CDP）。
+- `lib/chrome-cdp.mjs`：Windows 专用 Chrome 启动和 CDP Cookie 读取。
 
 ## License
 

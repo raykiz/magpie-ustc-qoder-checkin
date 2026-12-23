@@ -1,5 +1,6 @@
 import { startCardScheduler } from "./lib/card-scheduler.mjs"
-import { readChromeCookies } from "./lib/chrome-cookies.mjs"
+import { launchChromeForUstcLogin } from "./lib/chrome-cdp.mjs"
+import { getUstcCookieHeader } from "./lib/ustc-session.mjs"
 import {
   checkInUstcQoder,
   fetchUstcDashboard,
@@ -59,13 +60,6 @@ function outcomeMessage(outcome) {
 
 function resultMessage(result) {
   return result?.message ? String(result.message) : outcomeMessage(result?.outcome)
-}
-
-function chromeCookieHeader() {
-  const { cookies } = readChromeCookies()
-  return Object.entries(cookies)
-    .map(([name, value]) => `${name}=${value}`)
-    .join("; ")
 }
 
 /**
@@ -202,6 +196,7 @@ export const UstcQoderCheckinPlugin = async (input) => {
   const originalUsage = originalAuth?.usage
   const originalAction = originalAuth?.action
   const cardActions = input.magpie?.cardActions === true
+  const getCookieHeader = () => getUstcCookieHeader({ directory: input.directory })
 
   if (originalAuth?.provider !== PROVIDER || typeof qoderCheckin !== "function") {
     throw new Error(
@@ -223,7 +218,7 @@ export const UstcQoderCheckinPlugin = async (input) => {
         let dashboard = null
         let error = null
         try {
-          dashboard = await fetchUstcDashboard({ cookieHeader: chromeCookieHeader() })
+          dashboard = await fetchUstcDashboard({ cookieHeader: await getCookieHeader() })
         } catch (caught) {
           error = String(caught?.message ?? caught)
         }
@@ -237,17 +232,29 @@ export const UstcQoderCheckinPlugin = async (input) => {
         }
       },
       async action(getAuth, provider, request) {
-        if (request?.id === "ustc-open-page") return { url: USTC_QODER_URL }
+        if (request?.id === "ustc-open-page") {
+          if (process.platform === "win32") {
+            await launchChromeForUstcLogin({
+              directory: input.directory,
+              url: USTC_QODER_URL,
+            })
+            return {
+              message:
+                "已打开专用 Chrome 登录窗口。请在该窗口登录 USTC，然后刷新用量页；使用期间请保持窗口打开。",
+            }
+          }
+          return { url: USTC_QODER_URL }
+        }
         if (request?.id === "ustc-auto-renew-off") {
           const result = await setUstcAutoRenew({
-            cookieHeader: chromeCookieHeader(),
+            cookieHeader: await getCookieHeader(),
             enabled: false,
           })
           return { message: result.message }
         }
         if (request?.id === "ustc-auto-renew-on") {
           const result = await setUstcAutoRenew({
-            cookieHeader: chromeCookieHeader(),
+            cookieHeader: await getCookieHeader(),
             enabled: true,
           })
           return { message: result.message }
@@ -260,7 +267,7 @@ export const UstcQoderCheckinPlugin = async (input) => {
 
         let ustc
         try {
-          ustc = await checkInUstcQoder({ cookieHeader: chromeCookieHeader() })
+          ustc = await checkInUstcQoder({ cookieHeader: await getCookieHeader() })
         } catch (error) {
           ustc = {
             outcome: "failed",

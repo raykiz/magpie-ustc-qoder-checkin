@@ -1,6 +1,6 @@
 {
   "name": "magpie-ustc-qoder-checkin",
-  "version": "0.2.0",
+  "version": "0.3.0-rc.1",
   "description": "USTC Qoder for Magpie: daily check-in plus the 12:30/18:00 campus-card reward claim on the existing Qoder CN account",
   "author": "raykiz",
   "repository": {
@@ -16,7 +16,8 @@
   "files": [
     "index.mjs",
     "lib/*.mjs",
-    "README.md"
+    "README.md",
+    "WINDOWS_TESTING.md"
   ],
   "keywords": [
     "opencode",
@@ -30,7 +31,8 @@
   ],
   "license": "MIT",
   "os": [
-    "darwin"
+    "darwin",
+    "win32"
   ],
   "scripts": {
     "test": "bun test"
